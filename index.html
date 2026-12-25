@@ -140,17 +140,35 @@
     hide('offline'); show('splash'); hide('retry'); show('spinner'); $('splashTxt').textContent = 'Opening…';
     clearTimeout(slowTimer);
     slowTimer = setTimeout(function () { $('splashTxt').textContent = 'This is taking long. Please check your internet.'; show('retry'); }, 25000);
-    frame.src = url;
+    if (frame.src) { try { frame.contentWindow.location.replace(url); } catch (e) { frame.src = url; } } else frame.src = url;
   }
-  function ready() { clearTimeout(slowTimer); hide('splash'); }
-  frame.addEventListener('load', function () { if (frame.src) setTimeout(ready, 400); });
+  /* One loading only: the splash stays until the ERP says its first real screen is shown (sunriseShown);
+     if an older ERP page never says it, the splash goes 12 s after the page has loaded. */
+  var shownTimer = null;
+  function ready() { clearTimeout(slowTimer); clearTimeout(shownTimer); hide('splash'); }
+  frame.addEventListener('load', function () { if (frame.src) { clearTimeout(shownTimer); shownTimer = setTimeout(ready, 12000); } });
+
+  /* ◀ The phone's Back button reaches this page, so this page keeps one "guard" step and asks the ERP what Back should do:
+     close a popup / go Home / ask "Do you want to exit?". A guard step is added only after a tap (Chrome skips steps added without one). */
+  var guard = false, tapped = false, leaving = false;
+  function arm() { if (guard || leaving || !opened) return; try { history.pushState({ g: 1 }, ''); guard = true; } catch (e) {} }
+  function toErp(m) { var send = function (w, n) { try { w.postMessage(m, '*'); } catch (e) {} if (n < 3) for (var i = 0; i < w.length; i++) { try { send(w[i], n + 1); } catch (e) {} } }; try { send(frame.contentWindow, 0); } catch (e) {} }
+  window.addEventListener('popstate', function () {
+    if (leaving) return;
+    if (!guard) return; guard = false;
+    toErp({ sunriseBack: 1 });
+  });
 
   /* Messages from the ERP page (📱 2.9-84 AppBridge): open another ERP address inside the app. */
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
     if (!/^https:\/\/([a-z0-9-]+\.)*(googleusercontent|google)\.com$/.test(ev.origin || '')) return;
     if (d.sunriseNav) openErp(d.sunriseNav);
-    else if (d.sunriseReady) ready();
+    else if (d.sunriseShown) ready();
+    else if (d.sunriseTap) { tapped = true; arm(); }
+    else if (d.sunriseBackDone) { if (tapped) arm(); }
+    else if (d.sunriseAsk) { /* next Back leaves the app; a tap on "No, stay" sets the step again */ }
+    else if (d.sunriseExit) { leaving = true; if (guard) { guard = false; history.go(-2); } else history.back(); setTimeout(function () { try { window.close(); } catch (e) {} }, 300); }
   });
 
   $('retry').onclick = function () { openErp(frame.src || START); };
