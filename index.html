@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%;background:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;color:#0f172a}
+  html,body{margin:0;height:100%;overscroll-behavior:none;background:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;color:#0f172a}
   #erp{position:fixed;inset:0;width:100%;height:100%;border:0;display:block;background:#fff}
   .layer{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#fff;z-index:5}
   .card{width:100%;max-width:380px;text-align:center}
@@ -150,25 +150,23 @@
 
   /* ◀ The phone's Back button reaches this page, so this page keeps one "guard" step and asks the ERP what Back should do:
      close a popup / go Home / ask "Do you want to exit?". A guard step is added only after a tap (Chrome skips steps added without one). */
-  var guard = false, tapped = false, leaving = false;
-  function arm() { if (guard || leaving || !opened) return; try { history.pushState({ g: 1 }, ''); guard = true; } catch (e) {} }
+  /* Two guard steps are kept, set on a tap (Chrome skips steps added without one): Back 1 = close / go Home, Back 2 = "Do you want to exit?". */
+  var g = 0, leaving = false;
+  function arm() { if (leaving || !opened) return; try { while (g < 2) { history.pushState({ g: g + 1 }, ''); g++; } } catch (e) {} }
   function toErp(m) { var send = function (w, n) { try { w.postMessage(m, '*'); } catch (e) {} if (n < 3) for (var i = 0; i < w.length; i++) { try { send(w[i], n + 1); } catch (e) {} } }; try { send(frame.contentWindow, 0); } catch (e) {} }
   window.addEventListener('popstate', function () {
     if (leaving) return;
-    if (!guard) return; guard = false;
+    if (g <= 0) return; g--;
     toErp({ sunriseBack: 1 });
   });
-
   /* Messages from the ERP page (📱 2.9-84 AppBridge): open another ERP address inside the app. */
   window.addEventListener('message', function (ev) {
     var d = ev.data || {};
     if (!/^https:\/\/([a-z0-9-]+\.)*(googleusercontent|google)\.com$/.test(ev.origin || '')) return;
     if (d.sunriseNav) openErp(d.sunriseNav);
     else if (d.sunriseShown) ready();
-    else if (d.sunriseTap) { tapped = true; arm(); }
-    else if (d.sunriseBackDone) { if (tapped) arm(); }
-    else if (d.sunriseAsk) { /* next Back leaves the app; a tap on "No, stay" sets the step again */ }
-    else if (d.sunriseExit) { leaving = true; if (guard) { guard = false; history.go(-2); } else history.back(); setTimeout(function () { try { window.close(); } catch (e) {} }, 300); }
+    else if (d.sunriseTap) arm();
+    else if (d.sunriseExit) { leaving = true; if (g > 0) { var n = g; g = 0; history.go(-n); setTimeout(function () { try { history.back(); } catch (e) {} }, 350); } else history.back(); setTimeout(function () { try { window.close(); } catch (e) {} }, 700); }
   });
 
   $('retry').onclick = function () { openErp(frame.src || START); };
