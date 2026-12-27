@@ -201,7 +201,7 @@
      sunriseShown — so the splash stays on, the page is quietly opened again (2 tries), and only then a "Try again" button shows.
      The Google error page is never shown to parents / staff. */
   var shownTimer = null, tries = 0, lastUrl = '';
-  function ready() { clearTimeout(slowTimer); clearTimeout(shownTimer); tries = 0; hide('splash'); }
+  function ready() { clearTimeout(slowTimer); clearTimeout(shownTimer); tries = 0; hide('splash'); try { if (navigator.userActivation && navigator.userActivation.hasBeenActive) arm(); } catch (e) {} }
   function again() {
     if (tries < 2 && lastUrl) {
       tries++; $('splashTxt').textContent = 'Opening…';
@@ -231,7 +231,7 @@
     if (!/^https:\/\/([a-z0-9-]+\.)*(googleusercontent|google)\.com$/.test(ev.origin || '')) return;
     if (d.sunriseNav) openErp(d.sunriseNav);
     else if (d.sunriseShown) ready();
-    else if (d.sunriseTap) arm();
+    else if (d.sunriseTap || d.sunriseBackDone || d.sunriseAsk) arm();   /* ◀ re-set the Back guard after every handled Back, so Back never closes the app by surprise */
     else if (d.sunriseExit) { leaving = true; if (g > 0) { var n = g; g = 0; history.go(-n); setTimeout(function () { try { history.back(); } catch (e) {} }, 350); } else history.back(); setTimeout(function () { try { window.close(); } catch (e) {} }, 700); }
   });
 
