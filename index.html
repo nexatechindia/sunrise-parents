@@ -240,6 +240,13 @@
   window.addEventListener('offline', function () { if (!opened) show('offline'); });
   window.addEventListener('online', function () { if (!$('offline').classList.contains('hide')) openErp(frame.src || START); });
 
+  /* 🔄 2.9-199 the app was in the background 30 minutes or more → it opens fresh (Home, newest homework / notices, any software update) */
+  var hiddenAt = 0;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (opened && hiddenAt && Date.now() - hiddenAt >= 30 * 60000 && navigator.onLine) { tries = 0; openErp(START); }
+    hiddenAt = 0;
+  });
   function start() {
     if (opened) return; opened = true;
     hide('install'); hide('point');
